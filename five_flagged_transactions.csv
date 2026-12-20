@@ -1,0 +1,6 @@
+amount,transaction_type,is_new_device,account_age_days,hour,is_night,transfers_last_10min,actual_fraud,predicted_fraud,fraud_probability
+992.13,TRANSFER,0,1958,21,0,6,1,1,0.58
+73522.22,TRANSFER,0,37,0,1,1,1,1,0.66
+299.24,TRANSFER,0,661,12,0,5,1,1,0.53
+39194.23,TRANSFER,0,1732,4,1,1,0,1,0.69
+89318.53,TRANSFER,0,1936,2,1,1,1,1,0.57
