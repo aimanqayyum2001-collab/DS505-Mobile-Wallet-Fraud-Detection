@@ -1,0 +1,4 @@
+Cost Category,Count,Cost Per Transaction (Rs),Total Cost (Rs)
+Missed Fraud,91,10000,910000
+Manual Review,64363,100,6436300
+False Block,8,500,4000
