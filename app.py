@@ -2,395 +2,413 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-import plotly.express as px
 import joblib
+import plotly.express as px
 from pathlib import Path
 
+# -----------------------------------------
+# 1. PAGE CONFIGURATION
+# -----------------------------------------
 st.set_page_config(
     page_title="Mobile Wallet Fraud Detection",
-    page_icon="🛡️",
+    page_icon="💳",
     layout="wide"
 )
 
-BASE = Path(__file__).resolve().parent
-RESULTS = BASE / "benchmark_results"
-DATA = BASE / "data"
-PLOTS = BASE / "EDA_Plots"
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = BASE_DIR / "data"
+RESULTS_DIR = BASE_DIR / "benchmark_results"
+PLOTS_DIR = BASE_DIR / "EDA_Plots"
 
-st.title("🛡️ Mobile Wallet Fraud Detection Dashboard")
-st.caption("DS-505 Data Mining Semester Project")
+MODEL_PATH = RESULTS_DIR / "final_benchmark_model.pkl"
+PREPROCESSOR_PATH = RESULTS_DIR / "benchmark_preprocessor.pkl"
 
-@st.cache_data
+st.title("💳 Mobile Wallet Fraud Detection System")
+st.caption("AI-powered transaction analysis using Machine Learning")
+
+# -----------------------------------------
+# 2. HELPER FUNCTIONS
+# -----------------------------------------
 def load_csv(path):
     if path.exists():
-        return pd.read_csv(path)
-    return pd.DataFrame()
+        try:
+            return pd.read_csv(path)
+        except Exception:
+            return None
+    return None
 
-# Load project files
-synthetic = load_csv(DATA / "synthetic_mobile_wallet_dataset.csv")
-decisions = load_csv(RESULTS / "final_decisions.csv")
-reasons = load_csv(RESULTS / "final_decisions_with_reasons.csv")
-importance = load_csv(RESULTS / "feature_importance.csv")
-fairness = load_csv(RESULTS / "fairness_results.csv")
-explained = load_csv(RESULTS / "five_explained_transactions.csv")
-comparison = load_csv(RESULTS / "model_comparison.csv")
 
-# Navigation
-page = st.sidebar.radio(
-    "Dashboard Menu",
-    [
-        "Overview",
-        "EDA Analysis",
-        "Model Performance",
-        "Fraud Decisions",
-        "Explainability & Fairness",
-        "New Transaction Prediction"
-    ]
+def show_table(df):
+    if df is not None and not df.empty:
+        st.dataframe(df, use_container_width=True)
+    else:
+        st.info("This result file is not available in the repository.")
+
+
+@st.cache_resource
+def load_model_files():
+    model = joblib.load(MODEL_PATH)
+    preprocessor = joblib.load(PREPROCESSOR_PATH)
+    return model, preprocessor
+
+
+# -----------------------------------------
+# 3. LOAD AVAILABLE PROJECT FILES
+# -----------------------------------------
+synthetic_df = load_csv(DATA_DIR / "synthetic_mobile_wallet_dataset.csv")
+model_results = load_csv(RESULTS_DIR / "model_results.csv")
+model_comparison = load_csv(RESULTS_DIR / "model_comparison.csv")
+final_predictions = load_csv(RESULTS_DIR / "final_test_predictions.csv")
+final_decisions = load_csv(RESULTS_DIR / "final_decisions.csv")
+decisions_reasons = load_csv(RESULTS_DIR / "final_decisions_with_reasons.csv")
+feature_importance = load_csv(RESULTS_DIR / "feature_importance.csv")
+fairness_results = load_csv(RESULTS_DIR / "fairness_results.csv")
+explained_cases = load_csv(RESULTS_DIR / "five_explained_transactions.csv")
+cost_analysis = load_csv(RESULTS_DIR / "cost_analysis.csv")
+
+# -----------------------------------------
+# 4. SIDEBAR
+# -----------------------------------------
+st.sidebar.title("Navigation")
+st.sidebar.write("Mobile Wallet Fraud Detection")
+st.sidebar.info(
+    "This dashboard analyzes mobile wallet transactions "
+    "and helps identify potentially suspicious activity."
 )
 
-# --------------------------------------------------
-# OVERVIEW
-# --------------------------------------------------
-if page == "Overview":
+# -----------------------------------------
+# 5. DASHBOARD TABS
+# -----------------------------------------
+tabs = st.tabs([
+    "Overview",
+    "EDA",
+    "Model Performance",
+    "Fraud Decisions",
+    "Explainability & Fairness",
+    "Analyze New CSV"
+])
 
+# =========================================
+# TAB 1: OVERVIEW
+# =========================================
+with tabs[0]:
     st.header("Project Overview")
 
     st.write(
-        "This project detects suspicious mobile wallet transactions "
-        "using Machine Learning and business-rule indicators."
+        "This project uses Machine Learning to identify potentially "
+        "fraudulent mobile wallet transactions. It uses the PaySim "
+        "benchmark dataset and a synthetic transaction dataset."
     )
 
-    total = len(synthetic) if not synthetic.empty else len(decisions)
+    if synthetic_df is not None:
+        total_transactions = len(synthetic_df)
+        st.subheader("Synthetic Dataset Summary")
+        c1, c2, c3 = st.columns(3)
 
-    fraud = 0
-    if not synthetic.empty and "is_fraud" in synthetic.columns:
-        fraud = int(synthetic["is_fraud"].sum())
-    elif not decisions.empty and "isFraud" in decisions.columns:
-        fraud = int(decisions["isFraud"].sum())
+        c1.metric("Total Transactions", f"{total_transactions:,}")
 
-    c1, c2, c3 = st.columns(3)
+        if "is_fraud" in synthetic_df.columns:
+            fraud_col = "is_fraud"
+        elif "isFraud" in synthetic_df.columns:
+            fraud_col = "isFraud"
+        else:
+            fraud_col = None
 
-    c1.metric("Total Transactions", f"{total:,}")
-    c2.metric("Fraud Transactions", f"{fraud:,}")
-    c3.metric(
-        "Fraud Percentage",
-        f"{fraud / total * 100:.2f}%" if total else "N/A"
-    )
+        if fraud_col:
+            fraud_count = int(synthetic_df[fraud_col].sum())
+            c2.metric("Fraud Transactions", f"{fraud_count:,}")
+            c3.metric(
+                "Fraud Percentage",
+                f"{fraud_count / total_transactions * 100:.2f}%"
+            )
+        else:
+            c2.metric("Dataset Columns", len(synthetic_df.columns))
+            c3.metric("Dataset Rows", f"{total_transactions:,}")
 
-    st.subheader("Project Features")
+        st.write("Dataset Preview")
+        st.dataframe(synthetic_df.head(10), use_container_width=True)
+    else:
+        st.warning("Synthetic dataset was not found in the data folder.")
 
+    st.subheader("Project Objectives")
     st.markdown("""
-    - Synthetic transaction dataset
-    - PaySim benchmark dataset
-    - Exploratory Data Analysis
-    - Logistic Regression
-    - Random Forest
-    - Isolation Forest
-    - Six business-rule indicators
-    - Fraud decision analysis
-    - Feature importance
-    - Fairness analysis
+    - Detect suspicious mobile wallet transactions.
+    - Apply machine learning for fraud prediction.
+    - Analyze transaction patterns.
+    - Support risk-based transaction decisions.
+    - Explain model predictions and limitations.
     """)
 
-    st.info(
-        "Historical batch decisions include Approve, Review and Block. "
-        "The new CSV prediction tool currently produces Approve and Review."
-    )
+    st.subheader("Technology Used")
+    st.write("Python | Pandas | Scikit-learn | Random Forest | Streamlit | Plotly")
 
-# --------------------------------------------------
-# EDA ANALYSIS
-# --------------------------------------------------
-elif page == "EDA Analysis":
-
+# =========================================
+# TAB 2: EDA
+# =========================================
+with tabs[1]:
     st.header("Exploratory Data Analysis")
+    st.write("Visual analysis of the PaySim benchmark dataset.")
 
-    plots = [
-        ("plot1_class_balance.png", "Class Balance"),
-        ("plot2_transaction_types.png", "Transaction Types"),
-        ("plot3_amount_distribution.png", "Amount Distribution"),
-        ("plot4_fraud_by_type.png", "Fraud by Transaction Type")
+    plot_files = [
+        ("plot1_class_balance.png", "1. Fraud vs Genuine Transactions"),
+        ("plot2_transaction_types.png", "2. Transaction Type Distribution"),
+        ("plot3_amount_distribution.png", "3. Transaction Amount Distribution"),
+        ("plot4_fraud_by_type.png", "4. Fraud Transactions by Type")
     ]
 
-    for filename, caption in plots:
-        path = PLOTS / filename
-        if path.exists():
-            st.subheader(caption)
-            st.image(str(path), use_container_width=True)
+    for filename, title in plot_files:
+        plot_path = PLOTS_DIR / filename
+        st.subheader(title)
+
+        if plot_path.exists():
+            st.image(str(plot_path), use_container_width=True)
         else:
-            st.warning(f"Missing plot: {filename}")
+            st.warning(f"Plot not found: {filename}")
 
-    if not synthetic.empty:
-        st.subheader("Dataset Preview")
-        st.dataframe(synthetic.head(10), use_container_width=True)
-        st.write("Dataset Shape:", synthetic.shape)
-
-# --------------------------------------------------
-# MODEL PERFORMANCE
-# --------------------------------------------------
-elif page == "Model Performance":
-
+# =========================================
+# TAB 3: MODEL PERFORMANCE
+# =========================================
+with tabs[2]:
     st.header("Model Performance")
 
-    st.caption("Recorded final PaySim test evaluation at threshold 0.20.")
-
-    c1, c2, c3, c4 = st.columns(4)
-
-    c1.metric("Precision", "0.31")
-    c2.metric("Recall", "0.32")
-    c3.metric("F1 Score", "0.31")
-    c4.metric("PR-AUC", "0.3242")
-
     st.write(
-        "These metrics belong to the recorded final test evaluation. "
-        "They are not mixed with results from other experiments."
+        "The following evaluation is based on the saved test predictions "
+        "when that file is available."
     )
 
-    if not comparison.empty:
-        st.subheader("Model Comparison")
-        st.dataframe(comparison, use_container_width=True)
+    if final_predictions is not None:
+        required = {"actual_fraud", "fraud_score"}
+        if required.issubset(final_predictions.columns):
+            from sklearn.metrics import (
+                precision_score, recall_score, f1_score,
+                average_precision_score, confusion_matrix
+            )
 
-# --------------------------------------------------
-# FRAUD DECISIONS
-# --------------------------------------------------
-elif page == "Fraud Decisions":
+            y_true = final_predictions["actual_fraud"].astype(int)
+            scores = final_predictions["fraud_score"].astype(float)
+            y_pred = (scores >= 0.20).astype(int)
 
-    st.header("Fraud Decision Analysis")
+            precision = precision_score(y_true, y_pred, zero_division=0)
+            recall = recall_score(y_true, y_pred, zero_division=0)
+            f1 = f1_score(y_true, y_pred, zero_division=0)
+            pr_auc = average_precision_score(y_true, scores)
 
-    if not decisions.empty and "decision" in decisions.columns:
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Precision", f"{precision:.3f}")
+            c2.metric("Recall", f"{recall:.3f}")
+            c3.metric("F1 Score", f"{f1:.3f}")
+            c4.metric("PR-AUC", f"{pr_auc:.3f}")
 
-        counts = (
-            decisions["decision"]
-            .value_counts()
-            .reset_index()
-        )
-        counts.columns = ["Decision", "Transactions"]
+            st.caption("Metrics calculated from saved test predictions at threshold 0.20.")
 
-        col1, col2 = st.columns(2)
+            cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
+            cm_df = pd.DataFrame(
+                cm,
+                index=["Actual Genuine", "Actual Fraud"],
+                columns=["Predicted Genuine", "Predicted Fraud"]
+            )
+            st.subheader("Confusion Matrix")
+            st.dataframe(cm_df, use_container_width=True)
+        else:
+            st.warning(
+                "The saved prediction file does not contain the expected "
+                "actual_fraud and fraud_score columns."
+            )
+    else:
+        st.warning("final_test_predictions.csv was not found.")
 
-        with col1:
+    st.subheader("Model Comparison")
+    if model_comparison is not None:
+        show_table(model_comparison)
+    elif model_results is not None:
+        show_table(model_results)
+    else:
+        st.info("Model comparison CSV is not available.")
+
+# =========================================
+# TAB 4: FRAUD DECISIONS
+# =========================================
+with tabs[3]:
+    st.header("Fraud Decisions")
+
+    if final_decisions is not None:
+        st.subheader("Historical Decision Results")
+        show_table(final_decisions.head(1000))
+
+        if "decision" in final_decisions.columns:
+            counts = final_decisions["decision"].value_counts().reset_index()
+            counts.columns = ["Decision", "Transactions"]
+
             fig = px.pie(
                 counts,
                 names="Decision",
                 values="Transactions",
-                hole=0.4,
-                title="Decision Distribution"
+                title="Distribution of Historical Decisions"
             )
             st.plotly_chart(fig, use_container_width=True)
 
-        with col2:
-            fig = px.bar(
-                counts,
-                x="Decision",
-                y="Transactions",
-                color="Decision",
-                title="Transaction Decisions"
-            )
-            st.plotly_chart(fig, use_container_width=True)
-
-        if "isFraud" in decisions.columns:
-            st.subheader("Actual Fraud vs Decisions")
-            result = pd.crosstab(
-                decisions["decision"],
-                decisions["isFraud"]
-            )
-            st.dataframe(result, use_container_width=True)
-
-        st.subheader("Historical Decision Records")
-        st.dataframe(decisions.head(30), use_container_width=True)
-
+    elif decisions_reasons is not None:
+        st.subheader("Decision Results with Reasons")
+        show_table(decisions_reasons.head(1000))
     else:
-        st.warning("final_decisions.csv not found.")
+        st.warning("Historical decision files are not available.")
 
-    if not reasons.empty:
-        st.subheader("Decision Reasons")
-        st.dataframe(reasons.head(20), use_container_width=True)
+    if cost_analysis is not None:
+        st.subheader("Cost Analysis")
+        show_table(cost_analysis)
 
-        st.caption(
-            "Triggered rules are indicators for investigation, not proof of fraud."
-        )
-
-# --------------------------------------------------
-# EXPLAINABILITY AND FAIRNESS
-# --------------------------------------------------
-elif page == "Explainability & Fairness":
-
-    st.header("Explainability Analysis")
-
-    if not importance.empty:
-        st.subheader("Feature Importance")
-
-        feature_col = next(
-            (c for c in ["feature", "Feature", "feature_name"]
-             if c in importance.columns), None
-        )
-        value_col = next(
-            (c for c in ["importance", "Importance", "value"]
-             if c in importance.columns), None
-        )
-
-        if feature_col and value_col:
-            plot_df = importance.copy()
-            plot_df[value_col] = pd.to_numeric(
-                plot_df[value_col], errors="coerce"
-            )
-            fig = px.bar(
-                plot_df.sort_values(value_col),
-                x=value_col,
-                y=feature_col,
-                orientation="h",
-                title="Important Fraud Detection Features"
-            )
-            st.plotly_chart(fig, use_container_width=True)
-
-        st.dataframe(importance, use_container_width=True)
-
-    st.divider()
-
-    st.subheader("Five Explained Fraud Transactions")
-
-    if not explained.empty:
-        st.dataframe(explained, use_container_width=True)
-        st.caption(
-            "These five examples are CASH_OUT fraud cases and are illustrative, "
-            "not representative of every fraud pattern."
-        )
-    else:
-        st.warning("Explained transactions file not found.")
-
-    st.divider()
-
-    st.subheader("Fairness Analysis")
-
-    if not fairness.empty:
-        st.dataframe(fairness, use_container_width=True)
-
-        if "type" in fairness.columns and "FNR" in fairness.columns:
-            fig = px.bar(
-                fairness,
-                x="type",
-                y="FNR",
-                title="False Negative Rate by Transaction Type"
-            )
-            st.plotly_chart(fig, use_container_width=True)
-
-        st.warning(
-            "Transaction groups without fraud examples cannot be reliably "
-            "evaluated for fairness using this test sample."
-        )
-    else:
-        st.warning("Fairness results not found.")
-
-# --------------------------------------------------
-# NEW TRANSACTION PREDICTION
-# --------------------------------------------------
-elif page == "New Transaction Prediction":
-
-    st.header("Analyze New Transactions")
-
-    st.write(
-        "Upload a PaySim-format CSV containing step, amount and type."
+    st.info(
+        "Historical decision results may contain Approve, Review and Block. "
+        "The new CSV prediction feature below currently returns Approve or Review."
     )
 
-    uploaded = st.file_uploader(
-        "Upload CSV File",
+# =========================================
+# TAB 5: EXPLAINABILITY & FAIRNESS
+# =========================================
+with tabs[4]:
+    st.header("Explainability and Fairness")
+
+    st.subheader("Feature Importance")
+    if feature_importance is not None:
+        show_table(feature_importance)
+
+        possible_feature_cols = [
+            c for c in feature_importance.columns
+            if "feature" in c.lower() or "name" in c.lower()
+        ]
+        possible_value_cols = [
+            c for c in feature_importance.columns
+            if "importance" in c.lower() or "value" in c.lower()
+        ]
+
+        if possible_feature_cols and possible_value_cols:
+            fig = px.bar(
+                feature_importance,
+                x=possible_value_cols[0],
+                y=possible_feature_cols[0],
+                orientation="h",
+                title="Feature Importance"
+            )
+            st.plotly_chart(fig, use_container_width=True)
+    else:
+        st.warning("feature_importance.csv was not found.")
+
+    st.subheader("Fairness Analysis")
+    show_table(fairness_results)
+
+    st.subheader("Five Explained Transactions")
+    show_table(explained_cases)
+
+    st.caption(
+        "Fairness results should be interpreted carefully. Groups with no "
+        "fraud examples cannot provide a reliable false-negative comparison."
+    )
+
+# =========================================
+# TAB 6: ANALYZE NEW CSV
+# =========================================
+with tabs[5]:
+    st.header("Analyze New Transactions")
+    st.write(
+        "Upload a PaySim-format CSV containing step, amount and type columns. "
+        "The trained model will calculate a fraud score."
+    )
+
+    uploaded_file = st.file_uploader(
+        "Upload transaction CSV",
         type=["csv"]
     )
 
-    if uploaded is not None:
+    if uploaded_file is not None:
+        try:
+            new_df = pd.read_csv(uploaded_file)
 
-        df = pd.read_csv(uploaded)
+            required_columns = ["step", "amount", "type"]
+            missing = [
+                col for col in required_columns
+                if col not in new_df.columns
+            ]
 
-        required = ["step", "amount", "type"]
-        missing = [c for c in required if c not in df.columns]
-
-        if missing:
-            st.error("Missing columns: " + ", ".join(missing))
-
-        elif (pd.to_numeric(df["amount"], errors="coerce") < 0).any():
-            st.error("Transaction amount cannot be negative.")
-
-        else:
-
-            model_path = RESULTS / "final_benchmark_model.pkl"
-            prep_path = RESULTS / "benchmark_preprocessor.pkl"
-
-            if not model_path.exists() or not prep_path.exists():
-                st.error("Saved model or preprocessor file is missing.")
-
+            if missing:
+                st.error("Missing required columns: " + ", ".join(missing))
             else:
-                try:
-                    model = joblib.load(model_path)
-                    preprocessor = joblib.load(prep_path)
+                st.subheader("Uploaded Data Preview")
+                st.dataframe(new_df.head(10), use_container_width=True)
 
-                    df["step"] = pd.to_numeric(
-                        df["step"], errors="coerce"
-                    )
-                    df["amount"] = pd.to_numeric(
-                        df["amount"], errors="coerce"
-                    )
-                    df = df.dropna(
-                        subset=["step", "amount", "type"]
-                    ).copy()
-
-                    if df.empty:
-                        st.error("No valid transaction rows found.")
+                if st.button("Analyze Transactions", type="primary"):
+                    if not MODEL_PATH.exists():
+                        st.error("Model file missing: benchmark_results/final_benchmark_model.pkl")
+                    elif not PREPROCESSOR_PATH.exists():
+                        st.error("Preprocessor file missing: benchmark_results/benchmark_preprocessor.pkl")
                     else:
-                        df["amount_log"] = np.log1p(df["amount"])
+                        with st.spinner("Analyzing transactions..."):
+                            model, preprocessor = load_model_files()
 
-                        X = df[["step", "amount_log", "type"]]
-                        transformed = preprocessor.transform(X)
+                            clean_df = new_df.copy()
+                            clean_df["amount"] = pd.to_numeric(
+                                clean_df["amount"], errors="coerce"
+                            )
+                            clean_df["step"] = pd.to_numeric(
+                                clean_df["step"], errors="coerce"
+                            )
 
-                        scores = model.predict_proba(transformed)[:, 1]
+                            if clean_df[["amount", "step"]].isnull().any().any():
+                                st.error("Some step or amount values are missing or invalid.")
+                            elif (clean_df["amount"] < 0).any():
+                                st.error("Transaction amount cannot be negative.")
+                            else:
+                                clean_df["amount_log"] = np.log1p(clean_df["amount"])
 
-                        df["fraud_score"] = scores
-                        df["prediction"] = (
-                            scores >= 0.20
-                        ).astype(int)
+                                features = clean_df[
+                                    ["step", "amount_log", "type"]
+                                ]
 
-                        df["decision"] = np.where(
-                            df["prediction"] == 1,
-                            "Review",
-                            "Approve"
-                        )
+                                processed = preprocessor.transform(features)
+                                fraud_scores = model.predict_proba(processed)[:, 1]
 
-                        df["decision_reason"] = np.where(
-                            df["prediction"] == 1,
-                            "Fraud score at or above 0.20; manual review recommended",
-                            "Fraud score below 0.20; model recommends approval"
-                        )
+                                output = new_df.copy()
+                                output["fraud_score"] = fraud_scores
+                                output["prediction"] = (
+                                    fraud_scores >= 0.20
+                                ).astype(int)
+                                output["decision"] = np.where(
+                                    fraud_scores >= 0.20,
+                                    "Review",
+                                    "Approve"
+                                )
 
-                        st.success("Prediction completed!")
+                                st.success("Transaction analysis completed!")
 
-                        a, b, c = st.columns(3)
+                                a, b = st.columns(2)
+                                a.metric(
+                                    "Transactions Analyzed",
+                                    f"{len(output):,}"
+                                )
+                                b.metric(
+                                    "Transactions Marked for Review",
+                                    f"{(output['decision'] == 'Review').sum():,}"
+                                )
 
-                        a.metric("Analyzed", len(df))
-                        b.metric(
-                            "Review",
-                            int((df["decision"] == "Review").sum())
-                        )
-                        c.metric(
-                            "Approve",
-                            int((df["decision"] == "Approve").sum())
-                        )
+                                st.subheader("Prediction Results")
+                                st.dataframe(output, use_container_width=True)
 
-                        st.subheader("Prediction Results")
-                        st.dataframe(df, use_container_width=True)
+                                csv_data = output.to_csv(index=False).encode("utf-8")
+                                st.download_button(
+                                    "Download Prediction Results",
+                                    data=csv_data,
+                                    file_name="mobile_wallet_predictions.csv",
+                                    mime="text/csv"
+                                )
 
-                        st.download_button(
-                            "Download Results",
-                            df.to_csv(index=False).encode("utf-8"),
-                            "mobile_wallet_predictions.csv",
-                            "text/csv"
-                        )
+        except Exception as e:
+            st.error(f"Unable to process the uploaded CSV: {e}")
 
-                        st.info(
-                            "This saved-model prediction section produces "
-                            "Approve or Review only. It does not apply the "
-                            "separate historical Block decision logic."
-                        )
-
-                except Exception as e:
-                    st.error(f"Prediction error: {e}")
-
+# -----------------------------------------
+# FOOTER
+# -----------------------------------------
 st.divider()
-st.caption("DS-505 Mobile Wallet Fraud Detection | Educational Project")
+st.caption(
+    "Academic project: Mobile Wallet Fraud and Suspicious Transaction Detection. "
+    "Predictions are decision-support outputs, not proof of fraud."
+)
+
