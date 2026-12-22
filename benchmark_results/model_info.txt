@@ -1,0 +1,6 @@
+Model: Random Forest Classifier
+Dataset: PaySim
+Stratified sample: 500000 rows (or full dataset if smaller)
+Features: step, amount_log, type
+Random state: 42
+Prediction threshold: 0.20
