@@ -1,0 +1,14 @@
+Column Name,Data Type,Description
+transaction_id,String,Unique ID of each transaction
+customer_id,String,Unique ID of the customer
+timestamp,Datetime,Date and time of transaction
+amount,Float,Transaction amount
+transaction_type,Categorical,Type of transaction
+device_id,String,Device used for transaction
+recipient_id,String,Receiver of the transaction
+is_new_device,Binary,"1 means new device, 0 means old device"
+account_age_days,Integer,Age of customer account in days
+hour,Integer,Hour of transaction
+is_night,Binary,"1 means night transaction, 0 means day"
+transfers_last_10min,Integer,Number of recent transfers
+is_fraud,Binary,"1 means fraud, 0 means genuine"
